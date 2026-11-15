@@ -16,6 +16,9 @@ export interface ServerPlayer {
    * venue key - the staff iPad opened from the box's "host controls" link.
    * Holds host authority without being a seat (no hand, no Judge turn). */
   isVenueController?: boolean;
+  /** A co-host (Room.seats): may run the game, can't close the room or
+   * remove the host or a co-host. Kept in step by Room.syncSeats. */
+  isCohost?: boolean;
   isWildCard?: boolean;
   hand: WhiteCard[];
   score: number;

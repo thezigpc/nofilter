@@ -26,6 +26,7 @@ export default function TableLobbyView({ state }: { state: RoomStateForClient })
             <li key={p.id} className="player-row">
               <span>
                 {p.name} {p.isHost && <span className="tag">Host</span>}
+                {p.isCohost && <span className="tag">Co-host</span>}
                 {!p.connected && <span className="tag muted">Disconnected</span>}
               </span>
             </li>

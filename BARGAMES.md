@@ -5,8 +5,8 @@ How No Filter integrates with a Bar Games venue box: what it emits, what it acce
 | | |
 |---|---|
 | Level | **3** (branded, events, commands and status, plus casting from the host screen) |
-| SDK | `@bargames/sdk` 0.13.2, vendored at `vendor/bargames-sdk-0.13.2.tgz` (with `@bargames/gamekit` 0.7.4) |
-| Manifest | [`bargames.json`](bargames.json): id `nofilter`, version `1.3.4`, port 3001 |
+| SDK | `@bargames/sdk` 0.14.0, vendored at `vendor/bargames-sdk-0.14.0.tgz` (with `@bargames/gamekit` 0.8.0) |
+| Manifest | [`bargames.json`](bargames.json): id `nofilter`, version `1.4.0`, port 3001 |
 | Box wiring | [`server/src/bargames.ts`](server/src/bargames.ts) (the only file that talks to the SDK on the server) |
 | Tests | `test/specs/33-bargames-standalone.mjs`, `test/specs/34-bargames-box.mjs` (the second runs a fake box core in-process) |
 
@@ -15,7 +15,7 @@ How No Filter integrates with a Bar Games venue box: what it emits, what it acce
 Run against the SDK's mock box (`npx bargames mock-box . --game http://127.0.0.1:3101`, game on port 3101 with `BG_GAME_ID=nofilter BG_CORE_URL=http://127.0.0.1:7199 BG_GAME_TOKEN=dev-token DATA_DIR=<tmp>`):
 
 ```
-nofilter@1.3.4 · level 3 · http://127.0.0.1:3101
+nofilter@1.4.0 · level 3 · http://127.0.0.1:3101
 ✓ health /health → 200
 ✓ /__bargames/venue.json returns the box's branding ("No Filter (mock)")
 ✓ /__bargames/theme.css served
@@ -83,12 +83,12 @@ No Filter's host is normally the first Player to join. In a venue room that woul
 - **Nobody becomes host by joining.** Host claim and host transfer are refused ("run by the venue").
 - **Host authority** comes from two places:
   - **The box's commands.** They act as a non-seat *venue actor* (`VENUE_ACTOR_ID`) that `requireHost` and `requireLobbyAuthority` accept. It is never in `players`: no hand, no Judge turn, no scoreboard line. No socket can claim its id, because socket player ids are assigned by the server.
-  - **`hostUrl`**, which is `/room/{code}?role=table&display=1&key=<venueKey>`. A Table that joins with the room's key is a *venue controller*: the staff iPad gets the full Lobby (settings, Start) and the host header (Players, Close Room, TVs).
+  - **`hostUrl`**, which is `/room/{code}?role=table&display=1&key=<host token>`. A Table that joins with the room's host token (`Room.seats.hostToken`) is a *venue controller*, the staff screen holding the host seat: the staff iPad gets the full Lobby (settings, Start) and the host header (Players, Close Room, TVs).
 - **Settings:** a plain Table (a cast TV, or a patron who opened `?role=table`) can't change a venue room's settings.
 - **Idle:** the room is not closed for inactivity while a Table is connected; `end` closes it.
 - **Players** join by code exactly as in any room.
 
-Standalone none of this exists: `venueKey` is null on every normal room, so a key passed to one is ignored. Spec 33 checks this.
+Standalone none of this can be reached: a room's host token only ever leaves the server in an answer to the box (`create_room`, `host_link`), so nobody off a box can know one. Spec 33 checks that a made-up key is ignored.
 
 ### "Show on this TV" (`create_room` with `firstJoinerHosts: true`, SDK 0.7.0)
 
@@ -99,6 +99,32 @@ The box puts a new room on one TV with no host. The room is still kind `venue` (
 - a Shared Screen has the same settings and casting rights as in a room people started themselves.
 
 Without the flag nothing changes: nobody becomes host by joining, and only the keyed controller has host authority. The switch is `Room.venueRun` (spec 34).
+
+Since 1.4.0 staff opening the `hostUrl` take the host seat and that closes the offer: see the next section.
+
+### Hosting from the box, and co-hosts (SDK 0.14.0, kit 0.8.0, game 1.4.0)
+
+**The hole this closed.** Up to 1.3.4, in a `firstJoinerHosts` room, staff who opened the `hostUrl` got host authority but the offer stayed open, so the next person to scan the QR code became host as well. No Filter never put two people in one seat as Bingo and BuzzBoard did (staff were a keyed Table, the patron a player), but the result was the same: a patron with Close Room and Kick in a room staff were hosting. Found by reading the old join code, which made the first player host whenever the room was not venue-run; spec 37 covers the fixed behaviour.
+
+**One rule set, the kit's.** Every room has a `HostSeats` (`Room.seats`). `isHost`, `isVenueController` and `isCohost` on a player are copies of it (`Room.syncSeats`), never set by hand.
+
+| Who | How they get there | What they can do |
+|---|---|---|
+| Host (a player) | first player into a room made on a phone or with `firstJoinerHosts`; Make host; claim after the host has been gone 2 minutes; next in line when the host leaves | everything |
+| Host (the staff screen) | a Table that opens the box's host link | everything; no hand, no Judge turn |
+| Co-host | a single-use invite; or the host at the moment staff took over | run the game: settings, Start, End Game, Play Again, Skip, Kick a player, cast to TVs |
+| Player | everyone else | play |
+
+A co-host can't close the room, hand host over, make or remove co-hosts, or kick the host or another co-host (`Room.requireFullHost`; the client hides those controls). `you.isHost` in the room state is true for a co-host, because it gates the run-the-game controls; `you.isCohost` marks the difference.
+
+- **Staff attach = the offer closes.** A Table joining with the host token calls `seats.hostAttached`. The room becomes staff-hosted (`Room.staffHosted`, which is what `venueRun` now reads): no player is made host by joining, by claiming, or by a host leaving. Whoever was host stays on as a co-host and their screen says "Venue staff took over hosting. You're a co-host now".
+- **`host_link`** (staff take over, any room): a new host token, so the old link opens nothing. The answer's `url` is the same shape as `hostUrl`. A staff screen still open from the old link becomes a co-host.
+- **`cohost_link`**: `/room/{code}?cohost=<invite>`, the phone join screen. A new player joining with it, or a seated player whose phone opens it, becomes a co-host. A used, expired or unknown invite leaves them a player and tells them so. Players only: a Shared Screen can't be a co-host by invite.
+- **`remove_cohost`** `{ memberId }`: `memberId` is the player's id in the room. They are a player again and are told.
+- **On the host's own screen** ([`CohostPanel.tsx`](client/src/components/CohostPanel.tsx), in the Lobby and in the in-game Players panel, on a box only): "Add a co-host" shows a QR code of a fresh invite with the time it expires, and the co-host list has Remove. Co-hosts carry a "Co-host" tag in player lists, and a co-host sees one in their own header.
+- **Hand-overs are not take-overs.** Make host, a claim, and next-in-line leave nobody behind as a co-host, so a room off a box behaves as it always did (spec 37, last block).
+
+Tested by spec 37 (staff first; the offer once without staff; take-over, dead old link; invites single-use, the 10-minute default, expiry on the kit's clock; what a co-host can and can't do; removal from the box and by the host). `npx bargames check` on the mock box passes its `host_link` and `cohost_link` checks. In Chromium on the mock box under `/nofilter`: the host's invite QR and expiry, joining through an invite, a spent invite, Remove, and a take-over as seen on the old host's phone and the staff screen.
 
 ## Staff sign-in (SDK 0.7.0)
 
@@ -282,7 +308,7 @@ Off a box: `enabled: false` and no network call (spec 33).
 
 ## The image
 
-- **Name:** `ghcr.io/thezigpc/nofilter:1.3.4`, from the workflow `.github/workflows/publish-image.yml` (unchanged from the SDK snippet). A new repo's first publish needs a manual run of the workflow.
+- **Name:** `ghcr.io/thezigpc/nofilter:1.4.0`, from the workflow `.github/workflows/publish-image.yml` (unchanged from the SDK snippet). A new repo's first publish needs a manual run of the workflow.
 - **Not published yet:** this repository has **no GitHub remote**. Publishing needs the user to:
   1. create the repo;
   2. push `main` (the workflow runs when `bargames.json` changes);

@@ -478,6 +478,9 @@ export interface PublicPlayer {
   role: Role;
   connected: boolean;
   isHost: boolean;
+  /** A co-host: runs the game alongside the host (start, skip, settings),
+   * but can't close the room or remove the host or another co-host. */
+  isCohost?: boolean;
   score: number;
   wonBlackCardCount: number;
   isJudge: boolean;
@@ -627,7 +630,11 @@ export interface RoomStateForClient {
     id: string;
     role: Role;
     isJudge: boolean;
+    /** May run the game: the host, a venue's staff screen, or a co-host. */
     isHost: boolean;
+    /** True for a co-host. The few host-only controls (close the room, hand
+     * host over, co-hosts, removing the host or a co-host) are hidden. */
+    isCohost?: boolean;
     /** May put this room on the venue's TVs (Bar Games boxes only; the
      * client still hides the control off a box). */
     canCast: boolean;
@@ -665,8 +672,19 @@ export interface JoinRoomRequest {
   role: Role;
   token?: string;
   /** Bar Games venue rooms only: the key from the box's "host controls"
-   * link. A Table joining with it gets host authority (see Room.venueKey). */
+   * link. A Table joining with it gets host authority (see Room.seats). */
   venueKey?: string;
+  /** A single-use co-host invite (the `cohost` value in an invite link). A
+   * player joining, or already seated, with a live one becomes a co-host. */
+  cohostInvite?: string;
+}
+
+export interface CohostInviteAck {
+  ok: boolean;
+  /** The invite to put in the link: /room/CODE?cohost=<token>. */
+  token?: string;
+  /** ISO time the invite stops working. */
+  expiresAt?: string;
 }
 
 export interface JoinAck {
@@ -977,6 +995,10 @@ export interface ClientToServerEvents {
   leaveRoom: () => void;
   kickPlayer: (req: KickPlayerRequest) => void;
   transferHost: (req: TransferHostRequest) => void;
+  /** Host only: a fresh single-use co-host invite. */
+  createCohostInvite: (cb: (res: CohostInviteAck) => void) => void;
+  /** Host only: that co-host is a player again. */
+  removeCohost: (req: KickPlayerRequest) => void;
   adjustTableScale: (req: AdjustTableScaleRequest) => void;
   setTableScale: (req: SetTableScaleRequest) => void;
   /** Global, not room-scoped — the same list from any device (host phone, Table, standalone editor). */
@@ -1065,6 +1087,8 @@ export interface ClientToServerEvents {
 export interface ServerToClientEvents {
   roomState: (state: RoomStateForClient) => void;
   errorMessage: (err: ErrorPayload) => void;
+  /** A short message for this one screen (e.g. "Staff took over hosting"). */
+  notice: (payload: { message: string }) => void;
   kicked: (reason: ErrorPayload) => void;
   /** Broadcast to every connected client whenever the shared preset list changes. */
   tableStylePresetsUpdated: (presets: TableStylePreset[]) => void;

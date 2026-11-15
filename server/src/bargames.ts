@@ -40,6 +40,10 @@ export async function displayName(fallback: string): Promise<string> {
 /** The URL a cast TV opens (bargames.json routes.table). */
 export const tablePath = (code: string) => `/room/${encodeURIComponent(code)}?role=table&display=1`;
 
+/** The phone join screen with a co-host invite attached. */
+export const cohostPath = (code: string, token: string) =>
+  `/room/${encodeURIComponent(code)}?cohost=${encodeURIComponent(token)}`;
+
 /** Commands, status and events. Call once the RoomManager exists. Every
  * command runs the same Room method the host's socket intent uses, as the
  * venue (a non-seat actor), so validation, timers and the broadcast are
@@ -56,6 +60,17 @@ export function registerBarGames(rooms: RoomManager): void {
       const { room, venueKey } = rooms.createVenueRoom(title, firstJoinerHosts === true);
       log.info("bargames", "venue room created", { code: room.code, firstJoinerHosts: firstJoinerHosts === true });
       return { room, hostUrl: `${tablePath(room.code)}&key=${encodeURIComponent(venueKey)}` };
+    },
+    // Hosting from the box's Rooms page (SDK 0.14.0), for any room:
+    // host_link (staff take over), cohost_link (a single-use, expiring
+    // co-host invite) and remove_cohost. The kit answers them from the
+    // room's HostSeats; the links are this game's own routes.
+    seats: {
+      of: (room) => room.seats,
+      hostPath: (room, token) => `${tablePath(room.code)}&key=${encodeURIComponent(token)}`,
+      cohostPath: (room, token) => cohostPath(room.code, token),
+      onTakeover: (room, previous) => room.afterTakeover(previous),
+      onCohostRemoved: (room, memberId) => room.afterCohostRemoved(memberId),
     },
     commands: {
       start: (room) => room.startGame(VENUE_ACTOR_ID),

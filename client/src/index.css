@@ -1578,6 +1578,19 @@ button.primary {
   font-weight: 600;
 }
 
+/* The host's co-host controls (Bar Games boxes). */
+.cohost-invite {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin: 0.75rem 0;
+}
+.cohost-invite p {
+  flex: 1 1 12rem;
+  margin: 0;
+}
+
 .action-card-toast {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
 }

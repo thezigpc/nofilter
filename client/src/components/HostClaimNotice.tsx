@@ -27,7 +27,9 @@ export default function HostClaimNotice({ state }: { state: RoomStateForClient }
 
   // Nothing to say while the host is present, or to the host themselves, or
   // on the Shared Screen (which can't hold host anyway).
-  if (!claimableAt || state.you.isHost || state.you.role !== "player") return null;
+  // you.isHost is true for a co-host too, and a co-host is exactly who
+  // should be offered the seat when the host has gone.
+  if (!claimableAt || (state.you.isHost && !state.you.isCohost) || state.you.role !== "player") return null;
 
   const host = state.players.find((p) => p.isHost);
   const secondsLeft = Math.max(0, Math.ceil((claimableAt - now) / 1000));

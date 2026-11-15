@@ -123,14 +123,12 @@ export class RoomManager {
    * the host instead, as in a room made on a phone.
    */
   createVenueRoom(title?: string, firstJoinerHosts = false): { room: Room; venueKey: string } {
-    const venueKey = nanoid(24);
     const kind: SessionKind = "venue";
     const room = this.registry.create(kind, (r) => {
       r.title = title?.trim().slice(0, 60) || undefined;
-      r.venueKey = venueKey;
-      r.firstJoinerHosts = firstJoinerHosts;
+      r.makeVenueRoom(firstJoinerHosts);
     });
-    return { room, venueKey };
+    return { room, venueKey: room.seats.hostToken };
   }
 
   /** Seeds a brand-new room from the deployment defaults (role names, look).
@@ -160,11 +158,12 @@ export class RoomManager {
     role: "player" | "table",
     token: string | undefined,
     socketId: string,
-    venueKey?: string
+    venueKey?: string,
+    cohostInvite?: string
   ) {
     const room = this.registry.get(rawCode);
     if (!room) throw new RoomError("ROOM_NOT_FOUND", "No room with that code.");
-    const { player, token: outToken } = room.addOrReconnectPlayer(name, role, token, socketId, venueKey);
+    const { player, token: outToken } = room.addOrReconnectPlayer(name, role, token, socketId, venueKey, cohostInvite);
     return { room, player, token: outToken };
   }
 

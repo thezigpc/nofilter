@@ -58,11 +58,16 @@ export default function RoomPage() {
   // `key` (venue rooms only) turns the screen into the staff controller.
   const displayMode = roleParam === "table" && search.get("display") === "1" && !isCreating;
   const venueKey = search.get("key") ?? undefined;
+  // A single-use co-host invite (?cohost=...). Sent with every join, new or
+  // resumed, so someone already in the room can take it up too; a spent or
+  // expired one just leaves them a player.
+  const cohostInvite = search.get("cohost") ?? undefined;
   const [roomClosed, setRoomClosed] = useState<string | null>(null);
 
   const [state, setState] = useState<RoomStateForClient | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [actionCardNotice, setActionCardNotice] = useState<string | null>(null);
+  const [seatNotice, setSeatNotice] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [connected, setConnected] = useState(false);
   const [name, setName] = useState("");
@@ -106,6 +111,10 @@ export default function RoomPage() {
     function onActionCardResult(payload: { message: string }) {
       setActionCardNotice(payload.message);
     }
+    // Something about this screen's own seat ("Staff took over hosting").
+    function onNotice(payload: { message: string }) {
+      setSeatNotice(payload.message);
+    }
     /**
      * Re-joins on EVERY connect, not just the first.
      *
@@ -130,7 +139,7 @@ export default function RoomPage() {
       setConnecting(true);
       socket.emit(
         "joinRoom",
-        { roomCode: code, name: session.name, role: session.role, token: session.token },
+        { roomCode: code, name: session.name, role: session.role, token: session.token, venueKey, cohostInvite },
         (ack) => {
           setConnecting(false);
           if (!ack.ok) {
@@ -154,6 +163,7 @@ export default function RoomPage() {
     socket.on("errorMessage", onError);
     socket.on("kicked", onKicked);
     socket.on("actionCardResult", onActionCardResult);
+    socket.on("notice", onNotice);
     socket.on("connect", resumeSession);
     socket.on("disconnect", onDisconnect);
 
@@ -184,6 +194,7 @@ export default function RoomPage() {
       socket.off("errorMessage", onError);
       socket.off("kicked", onKicked);
       socket.off("actionCardResult", onActionCardResult);
+      socket.off("notice", onNotice);
       socket.off("connect", resumeSession);
       socket.off("disconnect", onDisconnect);
       window.removeEventListener("offline", onDisconnect);
@@ -263,7 +274,7 @@ export default function RoomPage() {
         navigate(`/room/${ack.roomCode}`, { replace: true });
       });
     } else {
-      socket.emit("joinRoom", { roomCode: code, name, role, token: undefined }, (ack) => {
+      socket.emit("joinRoom", { roomCode: code, name, role, token: undefined, cohostInvite }, (ack) => {
         setConnecting(false);
         if (!ack.ok) {
           setError(ack.error.message);
@@ -291,6 +302,13 @@ export default function RoomPage() {
     const t = setTimeout(() => setActionCardNotice(null), 4000);
     return () => clearTimeout(t);
   }, [actionCardNotice]);
+
+  // Longer than an Action Card toast: it changes what this person can do.
+  useEffect(() => {
+    if (!seatNotice) return;
+    const t = setTimeout(() => setSeatNotice(null), 8000);
+    return () => clearTimeout(t);
+  }, [seatNotice]);
 
   // Long black card text or a full lobby of players can grow the page
   // taller than the actual screen and push the scoreboard out of view -
@@ -579,6 +597,11 @@ export default function RoomPage() {
         <span className="room-code">{state.code}</span>
         <span className="header-right">
           <span className="phase-badge">{state.phase}</span>
+          {state.you.isCohost && (
+            <span className="tag" title="You can run the game with the host. You can't close the room.">
+              Co-host
+            </span>
+          )}
           {state.phase !== "lobby" && state.phase !== "gameEnd" && state.phase !== "personalCards" && (
             <span className="tag" title="Whoever's turn it is to judge this round">
               <CrownIcon className="icon" /> {state.roleNames.judge}: {state.players.find((p) => p.isJudge)?.name ?? "—"}
@@ -630,7 +653,8 @@ export default function RoomPage() {
           )}
           {/* Never on the cast TV itself: nobody can tap it. */}
           {!(displayMode && !state.you.isHost) && <CastTvsControl canCast={state.you.canCast} />}
-          {state.you.isHost && (
+          {/* The host alone: a co-host runs the game but can't close the room. */}
+          {state.you.isHost && !state.you.isCohost && (
             <button type="button" onClick={closeRoomAsHost}>
               <CloseCircleIcon /> Close Room
             </button>
@@ -684,6 +708,7 @@ export default function RoomPage() {
       )}
 
       {error && <p className="error toast">{error}</p>}
+      {seatNotice && <p className="toast action-card-toast">{seatNotice}</p>}
       {actionCardNotice && (
         <p className="toast action-card-toast">
           <BoltCardIcon /> {actionCardNotice}

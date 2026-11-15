@@ -1,3 +1,4 @@
+import CohostPanel from "./CohostPanel.js";
 import { useEffect, useState } from "react";
 import type { RoomStateForClient } from "@tabletop-judge/shared";
 import { socket } from "../socket.js";
@@ -28,6 +29,10 @@ export default function InGamePlayerPanel({ state }: { state: RoomStateForClient
 
   if (!state.you.isHost) return null;
   const realPlayers = state.players.filter((p) => p.role === "player" && !p.isWildCard);
+  // A co-host sees this panel too (Skip their turn, Kick), without the
+  // host's own controls: handing host over, and removing the host or
+  // another co-host.
+  const fullHost = !state.you.isCohost;
 
   function makeHost(playerId: string, name: string) {
     if (window.confirm(`Hand host over to ${name}? You will not be able to take it back yourself.`)) {
@@ -58,6 +63,8 @@ export default function InGamePlayerPanel({ state }: { state: RoomStateForClient
             <li key={p.id} className="player-row">
               <span>
                 {p.isJudge && <CrownIcon className="icon" />} {p.name}
+                {p.isHost && <span className="tag">Host</span>}
+                {p.isCohost && <span className="tag">Co-host</span>}
                 {!p.connected && <span className="tag muted">disconnected</span>}
                 {p.hasSubmitted && <span className="tag">submitted</span>}
                 {canExcuse && <span className="tag muted">waiting {formatElapsed(now - state.dealtAt)}</span>}
@@ -71,12 +78,12 @@ export default function InGamePlayerPanel({ state }: { state: RoomStateForClient
                 {/* transferHost has never had a phase restriction server-side;
                     until now the only button for it lived in the Lobby, so a
                     host who needed to hand over mid-game simply could not. */}
-                {!p.isHost && !p.isWildCard && p.role === "player" && (
+                {fullHost && !p.isHost && !p.isWildCard && p.role === "player" && (
                   <button type="button" onClick={() => makeHost(p.id, p.name)}>
                     Make host
                   </button>
                 )}
-                {!p.isHost && (
+                {!p.isHost && p.id !== state.you.id && (fullHost || !p.isCohost) && (
                   <button type="button" onClick={() => kick(p.id, p.name)}>
                     Kick
                   </button>
@@ -86,6 +93,7 @@ export default function InGamePlayerPanel({ state }: { state: RoomStateForClient
           );
         })}
       </ul>
+      <CohostPanel state={state} />
     </div>
   );
 }

@@ -45,6 +45,7 @@ import ActionCardTierPanel from "./ActionCardTierPanel.js";
 import SettingsSection from "./SettingsSection.js";
 import QuickSetupPanel from "./QuickSetupPanel.js";
 import InvitePanel from "./InvitePanel.js";
+import CohostPanel from "./CohostPanel.js";
 import BufferedNumberInput from "./BufferedNumberInput.js";
 import PackSection from "./PackSection.js";
 import PackPreviewModal from "./PackPreviewModal.js";
@@ -78,6 +79,9 @@ const BACKGROUND_STYLE_LABELS: Record<BackgroundStyle, string> = {
 
 export default function Lobby({ state }: { state: RoomStateForClient }) {
   const isHost = state.you.isHost;
+  // isHost is true for a co-host as well (they run the game); fullHost is
+  // the host alone, for the controls a co-host doesn't get.
+  const fullHost = isHost && !state.you.isCohost;
   // Game-options settings are shared authority with the Table (see
   // Room.requireLobbyAuthority) so an operator at the shared screen can
   // drive setup without a phone. Start Game / Kick / Make host stay
@@ -259,12 +263,15 @@ export default function Lobby({ state }: { state: RoomStateForClient }) {
               <span>
                 {p.name} {p.role === "table" && <span className="tag">Shared Screen</span>}
                 {p.isHost && <span className="tag">Host</span>}
+                {p.isCohost && <span className="tag">Co-host</span>}
                 {p.isWildCard && <span className="tag">Bot</span>}
                 {!p.connected && <span className="tag muted">Disconnected</span>}
               </span>
-              {isHost && p.id !== state.you.id && !p.isWildCard && (
+              {/* A co-host can kick players, but not the host or another
+                  co-host, and can't hand host over. */}
+              {isHost && p.id !== state.you.id && !p.isWildCard && (fullHost || (!p.isHost && !p.isCohost)) && (
                 <span className="player-actions">
-                  {p.role !== "table" && (
+                  {fullHost && p.role !== "table" && (
                     <button type="button" onClick={() => socket.emit("transferHost", { playerId: p.id })}>
                       Make host
                     </button>
@@ -281,6 +288,8 @@ export default function Lobby({ state }: { state: RoomStateForClient }) {
           Leave room
         </button>
       </div>
+
+      <CohostPanel state={state} />
 
       <QuickSetupPanel state={state} disabled={!hasLobbyAuthority} />
 

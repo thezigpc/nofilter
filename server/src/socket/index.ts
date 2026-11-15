@@ -216,7 +216,7 @@ export function registerSocketHandlers(io: IO, roomManager: RoomManager): void {
       }
     });
 
-    socket.on("joinRoom", ({ roomCode: code, name, role, token, venueKey }, cb) => {
+    socket.on("joinRoom", ({ roomCode: code, name, role, token, venueKey, cohostInvite }, cb) => {
       try {
         const { room, player, token: outToken } = roomManager.joinRoom(
           code,
@@ -224,7 +224,8 @@ export function registerSocketHandlers(io: IO, roomManager: RoomManager): void {
           role,
           token,
           socket.id,
-          typeof venueKey === "string" ? venueKey : undefined
+          typeof venueKey === "string" ? venueKey : undefined,
+          typeof cohostInvite === "string" ? cohostInvite : undefined
         );
         roomCode = room.code;
         playerId = player.id;
@@ -324,7 +325,8 @@ export function registerSocketHandlers(io: IO, roomManager: RoomManager): void {
     socket.on(
       "closeRoom",
       withRoom((room, pid) => {
-        room.requireHost(pid);
+        // The host alone: a co-host runs the game but can't close the room.
+        room.requireFullHost(pid);
         roomManager.closeRoom(room.code, "The host closed this room.", "host");
       })
     );
@@ -506,6 +508,19 @@ export function registerSocketHandlers(io: IO, roomManager: RoomManager): void {
       (req) =>
         withRoom((room, pid) => room.kickPlayer(pid, req.playerId))()
     );
+
+    socket.on("createCohostInvite", (cb) => {
+      if (typeof cb !== "function") return;
+      let answered = false;
+      withRoom((room, pid) => {
+        const invite = room.createCohostInvite(pid);
+        answered = true;
+        cb({ ok: true, ...invite });
+      })();
+      if (!answered) cb({ ok: false });
+    });
+
+    socket.on("removeCohost", (req) => withRoom((room, pid) => room.removeCohost(pid, req.playerId))());
 
     socket.on(
       "transferHost",

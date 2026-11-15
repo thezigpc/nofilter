@@ -36,6 +36,18 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-11-14",
     items: [
       {
+        kind: "new",
+        text: "Co-hosts, at a venue. The host can tap \"Add a co-host\" to show a one-time QR code. Whoever scans it can run the game too (start it, skip a turn, change settings) but can't close the room or remove the host.",
+      },
+      {
+        kind: "new",
+        text: "At a venue, staff can take over hosting a room. Whoever was hosting stays on as a co-host.",
+      },
+      {
+        kind: "fixed",
+        text: "At a venue, when staff were already hosting a game on a TV, the first person to scan its code was made a host as well. They now join as a player.",
+      },
+      {
         kind: "improved",
         text: "At a venue, the Shared Screen's \"Join at\" line can now be a short link that ends in the room code and opens the room directly. A long address stays full size and wraps onto a second line.",
       },

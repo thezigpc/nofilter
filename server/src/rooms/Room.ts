@@ -87,7 +87,7 @@ import { shuffle } from "../util/shuffle.js";
 import { log } from "../util/logger.js";
 import { RoomError } from "./errors.js";
 import type { DoubleDownPendingOffer, ServerPlayer, SubmissionEntry } from "./types.js";
-import type { CloseCause, KitRoom, SessionKind } from "@bargames/gamekit/server";
+import { HostSeats, type CloseCause, type KitRoom, type SessionKind } from "@bargames/gamekit/server";
 import { autoSubmitWildCard, createWildCardPlayer, dealToWildCard, WILD_CARD_PLAYER_ID } from "./houseRules/wildCard.js";
 import { canOfferDoubleDown, isEligibleToWager } from "./houseRules/doubleDown.js";
 import { ACTION_CARD_TIER_WEIGHTS, HAND_SIZE, HOST_CLAIM_AFTER_SECONDS, ROUND_END_DELAY_MS } from "../config.js";
@@ -104,9 +104,19 @@ export type RoomGameEvent = "players_changed" | "round_started" | "round_ended" 
  * nanoid(8), so it can never collide with a real player id. */
 export const VENUE_ACTOR_ID = "__venue__";
 
-/** The room's host, or (venue rooms) a keyed controller screen. */
-export function hasHostAuthority(player: ServerPlayer): boolean {
+const TOOK_OVER_MESSAGE = "Venue staff took over hosting. You're a co-host now: you can still run the game.";
+
+/** The room's host, or a staff screen opened from the box's host link.
+ * Everything a host can do. */
+export function isFullHost(player: ServerPlayer): boolean {
   return player.isHost || !!player.isVenueController;
+}
+
+/** May run the game: the host or a co-host. A co-host does everything a
+ * host does except close the room, hand host over, manage co-hosts, or
+ * remove the host or another co-host (those ask for isFullHost). */
+export function hasHostAuthority(player: ServerPlayer): boolean {
+  return isFullHost(player) || !!player.isCohost;
 }
 
 
@@ -240,21 +250,126 @@ export class Room implements KitRoom {
    * creates with create_room - see RoomManager.createVenueRoom. */
   kind: SessionKind = "patron";
   title: string | undefined;
-  /** Venue rooms only: the secret in the box's "host controls" link. A
-   * Table joining with it becomes a venue controller (host authority, no
-   * seat). Null for every other room, so the key path can't exist there. */
-  venueKey: string | null = null;
-  /** Venue rooms only (Bar Games "Show on this TV"): the room starts on a TV
-   * with no host, and the first player to join becomes one, exactly as in a
-   * room made on a phone. See venueRun. */
-  firstJoinerHosts = false;
+  /** Who holds the host seat and who co-hosts (the game kit's shared
+   * rules). Player.isHost / isVenueController / isCohost mirror it, see
+   * syncSeats. Its host token is the secret in the box's host link: a Table
+   * joining with it becomes the staff screen (host authority, no seat). The
+   * token only ever leaves the server in an answer to the box (create_room,
+   * host_link), so off a box that path can't be reached.
+   *
+   * The first-joiner offer starts open: the first player in becomes host,
+   * as in any room made on a phone. makeVenueRoom replaces this. */
+  seats = new HostSeats({ firstJoinerHosts: true });
 
-  /** True for a room the venue itself runs: no player host, ever. Host
-   * authority comes from the box's commands and the keyed controller. A
-   * venue room made with firstJoinerHosts is NOT venue-run: it behaves like
-   * a room people started themselves, it just began on a TV. */
+  /** True once the venue's staff hold the host seat: a room the box made
+   * without firstJoinerHosts, any room staff took over (host_link), or one
+   * where staff opened the host link. From then on no player is promoted to
+   * host by joining, by a host leaving, or by claiming it. */
+  private staffHosted = false;
+
+  /** Bar Games create_room. With firstJoinerHosts ("Show on this TV") the
+   * room starts on a TV with no host and the first player to join becomes
+   * one, exactly as in a room made on a phone; without it the venue runs
+   * the room and nobody is host by joining. */
+  makeVenueRoom(firstJoinerHosts: boolean): void {
+    this.seats = new HostSeats({ firstJoinerHosts });
+    this.staffHosted = !firstJoinerHosts;
+  }
+
+  /** True for a room the venue's staff run: no player host. Host authority
+   * comes from the box's commands, the staff screen and co-hosts. */
   private get venueRun(): boolean {
-    return this.kind === "venue" && !this.firstJoinerHosts;
+    return this.staffHosted;
+  }
+
+  /** Makes every player's host / staff-screen / co-host flags match seats.
+   * Call after anything that changes a seat. */
+  private syncSeats(): void {
+    for (const id of this.seats.cohosts()) if (!this.players.has(id)) this.seats.removeCohost(id);
+    const host = this.seats.hostMember;
+    for (const p of this.players.values()) {
+      p.isHost = p.role === "player" && p.id === host;
+      p.isVenueController = p.role === "table" && p.id === host ? true : undefined;
+      p.isCohost = this.seats.isCohost(p.id) ? true : undefined;
+    }
+  }
+
+  /** Gives a player the host seat (first joiner, a hand-over, a claim, the
+   * next in line when the host leaves). The kit keeps whoever held the seat
+   * as a co-host; that is for take-overs, not for these, so it is undone. */
+  private seatHost(id: string): void {
+    const previous = this.seats.hostMember;
+    this.seats.hostAttached(id);
+    if (previous && previous !== id) this.seats.removeCohost(previous);
+    this.syncSeats();
+  }
+
+  /** Staff opened the box's host link on this screen: it takes the host
+   * seat. That closes the first-joiner offer (the next person to scan the
+   * QR code is a player, not a second host), and whoever was host stays on
+   * as a co-host. */
+  private attachStaffHost(player: ServerPlayer): void {
+    const previous = this.seats.hostMember;
+    if (previous === player.id) return;
+    this.seats.hostAttached(player.id);
+    this.staffHosted = true;
+    this.syncSeats();
+    if (previous) this.tellSeat(previous, TOOK_OVER_MESSAGE);
+    log.info("room", "staff took the host seat", { code: this.code });
+  }
+
+  /** A player arrived with a co-host invite. A used, expired or unknown
+   * invite does nothing: they are simply a player. */
+  private redeemCohostInvite(player: ServerPlayer, invite: string | undefined): void {
+    if (!invite || player.role !== "player" || player.isWildCard) return;
+    if (isFullHost(player) || player.isCohost) return; // keep the invite for someone who needs it
+    if (!this.seats.redeem(invite)) {
+      this.tellSeat(player.id, "That co-host invite has been used or has expired. You're in as a player.");
+      return;
+    }
+    this.seats.addCohost(player.id);
+    this.syncSeats();
+    log.info("room", "co-host added", { code: this.code, name: player.name });
+  }
+
+  /** A message for one member's own screen. */
+  private tellSeat(memberId: string, message: string): void {
+    // Looked up when it fires, not now: on a join the seat's socket is set
+    // but the client hasn't finished joining yet.
+    setTimeout(() => {
+      const socketId = this.players.get(memberId)?.socketId;
+      if (socketId) this.io.to(socketId).emit("notice", { message });
+    }, 50);
+  }
+
+  /** The box's host_link: the kit has already made a new host token and
+   * turned whoever held the seat into a co-host. */
+  afterTakeover(previous: string | undefined): void {
+    this.staffHosted = true;
+    this.syncSeats();
+    if (previous) this.tellSeat(previous, TOOK_OVER_MESSAGE);
+    log.info("room", "host link reissued (take-over)", { code: this.code, previousHost: !!previous });
+    this.broadcast();
+  }
+
+  /** After a co-host was removed (the box's remove_cohost, or the host). */
+  afterCohostRemoved(memberId: string): void {
+    this.syncSeats();
+    this.tellSeat(memberId, "You're no longer a co-host.");
+    this.broadcast();
+  }
+
+  /** Host only: a fresh single-use co-host invite. */
+  createCohostInvite(actingId: string): { token: string; expiresAt: string } {
+    this.requireFullHost(actingId);
+    return this.seats.invite();
+  }
+
+  /** Host only: that co-host is a player again. */
+  removeCohost(actingId: string, targetId: string): void {
+    this.requireFullHost(actingId);
+    if (!this.seats.removeCohost(targetId)) throw new RoomError("NOT_COHOST", "That player isn't a co-host.");
+    this.afterCohostRemoved(targetId);
   }
 
   /** Set by RoomManager to report lifecycle moments to a Bar Games box
@@ -290,7 +405,8 @@ export class Room implements KitRoom {
     role: Role,
     token: string | undefined,
     socketId: string,
-    venueKey?: string
+    venueKey?: string,
+    cohostInvite?: string
   ): { player: ServerPlayer; token: string; reconnected: boolean } {
     if (token) {
       const existing = [...this.players.values()].find((p) => p.token === token);
@@ -318,6 +434,10 @@ export class Room implements KitRoom {
             existing.hand.push(card);
           }
         }
+        // A screen that already has a seat here can still open the host
+        // link (staff, after a take-over) or a co-host invite.
+        if (existing.role === "table" && this.seats.isHostToken(venueKey)) this.attachStaffHost(existing);
+        this.redeemCohostInvite(existing, cohostInvite);
         return { player: existing, token, reconnected: true };
       }
     }
@@ -333,9 +453,16 @@ export class Room implements KitRoom {
     // just by arriving first - at a bar that would hand a random patron the
     // power to close the room or kick people. Host authority there comes
     // from the box's commands and a keyed controller screen instead.
+    //
+    // The offer is the kit's (seats): it is open until anyone takes the host
+    // seat, staff opening the host link included. The "no players yet" half
+    // is this game's own: a room whose host left it empty hosts whoever
+    // comes back first.
     const isHost =
-      !this.venueRun && role === "player" && ![...this.players.values()].some((p) => p.role === "player");
-    const isVenueController = role === "table" && !!this.venueKey && venueKey === this.venueKey;
+      !this.venueRun &&
+      role === "player" &&
+      (this.seats.claimForJoiner() === "host" || ![...this.players.values()].some((p) => p.role === "player"));
+    const staffHost = role === "table" && this.seats.isHostToken(venueKey);
     const player: ServerPlayer = {
       id,
       token: newToken,
@@ -343,8 +470,7 @@ export class Room implements KitRoom {
       role,
       socketId,
       connected: true,
-      isHost,
-      ...(isVenueController ? { isVenueController: true } : {}),
+      isHost: false, // set from seats just below
       hand: [],
       score: 0,
       wonBlackCards: [],
@@ -352,6 +478,9 @@ export class Room implements KitRoom {
       personalDeck: [],
     };
     this.players.set(id, player);
+    if (isHost) this.seatHost(id);
+    if (staffHost) this.attachStaffHost(player);
+    this.redeemCohostInvite(player, cohostInvite);
 
     // Mid-game joins are allowed (the room code is the security boundary,
     // same trust model as everything else — CLAUDE.md). A joiner arriving
@@ -411,10 +540,7 @@ export class Room implements KitRoom {
         (p) => p.id !== playerId && p.role === "player" && !p.isWildCard
       );
       const next = candidates.find((p) => p.connected) ?? candidates[0];
-      if (next) {
-        player.isHost = false;
-        next.isHost = true;
-      }
+      if (next) this.seatHost(next.id);
     }
 
     this.broadcast();
@@ -451,8 +577,7 @@ export class Room implements KitRoom {
       throw new RoomError("HOST_NOT_GONE_YET", `The host has to be away a little longer - ${secondsLeft}s.`);
     }
 
-    for (const other of this.players.values()) other.isHost = false;
-    claimant.isHost = true;
+    this.seatHost(claimant.id);
     log.info("room", "host claimed after disconnect", { code: this.code, name: claimant.name });
     this.broadcast();
   }
@@ -580,6 +705,9 @@ export class Room implements KitRoom {
     if (targetId === actor.id) throw new RoomError("CANT_KICK_SELF", "You can't kick yourself.");
     const target = this.players.get(targetId);
     if (!target) throw new RoomError("NOT_IN_ROOM", "That player isn't in this room.");
+    if (!isFullHost(actor) && hasHostAuthority(target)) {
+      throw new RoomError("NOT_HOST", "A co-host can't remove the host or another co-host.");
+    }
     if (target.isWildCard) throw new RoomError("CANT_KICK_WILD_CARD", `${this.roleNames.wildCard} isn't a real player — turn off the house rule instead.`);
 
     const wasJudge = targetId === this.currentJudgeId();
@@ -606,7 +734,7 @@ export class Room implements KitRoom {
   }
 
   transferHost(actingId: string, targetId: string): void {
-    const actor = this.requireHost(actingId);
+    const actor = this.requireFullHost(actingId);
     const target = this.players.get(targetId);
     if (!target) throw new RoomError("NOT_IN_ROOM", "That player isn't in this room.");
     if (target.isWildCard) throw new RoomError("CANT_HOST_WILD_CARD", `${this.roleNames.wildCard} can't be host.`);
@@ -615,8 +743,7 @@ export class Room implements KitRoom {
     }
     if (target.id === actor.id) return;
     if (this.venueRun) throw new RoomError("VENUE_ROOM", "This room is run by the venue - it doesn't have a player host.");
-    actor.isHost = false;
-    target.isHost = true;
+    this.seatHost(target.id);
     this.broadcast();
   }
 
@@ -651,22 +778,35 @@ export class Room implements KitRoom {
 
     const wasHost = player.isHost;
     this.players.delete(playerId);
+    this.seats.removeCohost(playerId);
     if (player.role === "player" && !player.isWildCard) this.notify("players_changed");
 
     if (wasHost) {
-      const candidates = [...this.players.values()].filter((p) => !p.isWildCard);
+      // Players only: the Shared Screen never hosts (a staff screen does,
+      // but through the host link, not by being next in line).
+      const candidates = [...this.players.values()].filter((p) => p.role === "player" && !p.isWildCard);
       const next = candidates.find((p) => p.connected) ?? candidates[0];
-      if (next) next.isHost = true;
+      if (next) this.seatHost(next.id);
+      else this.syncSeats();
     }
   }
 
   // ---------- Lobby configuration ----------
 
+  /** Whoever may run the game: the host or a co-host. */
   requireHost(playerId: string): ServerPlayer {
     if (playerId === VENUE_ACTOR_ID) return this.venueActor;
     const player = this.players.get(playerId);
     if (!player) throw new RoomError("NOT_IN_ROOM", "You're not in this room.");
     if (!hasHostAuthority(player)) throw new RoomError("NOT_HOST", "Only the host can do that.");
+    return player;
+  }
+
+  /** The host alone, not a co-host: closing the room, handing host over,
+   * co-host invites and removals. */
+  requireFullHost(playerId: string): ServerPlayer {
+    const player = this.requireHost(playerId);
+    if (!isFullHost(player)) throw new RoomError("NOT_HOST", "Only the host can do that - you're a co-host.");
     return player;
   }
 
@@ -2408,6 +2548,7 @@ export class Room implements KitRoom {
       role: p.role,
       connected: p.connected,
       isHost: p.isHost,
+      ...(p.isCohost ? { isCohost: true } : {}),
       score: p.score,
       wonBlackCardCount: p.wonBlackCards.length,
       isJudge: p.id === judgeId,
@@ -2453,6 +2594,7 @@ export class Room implements KitRoom {
         role: viewer.role,
         isJudge: viewer.id === judgeId,
         isHost: hasHostAuthority(viewer),
+        ...(viewer.isCohost ? { isCohost: true } : {}),
         canCast: this.mayCast(viewer),
       },
     };
