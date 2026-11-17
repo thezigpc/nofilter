@@ -5,8 +5,8 @@ How No Filter integrates with a Bar Games venue box: what it emits, what it acce
 | | |
 |---|---|
 | Level | **3** (branded, events, commands and status, plus casting from the host screen) |
-| SDK | `@bargames/sdk` 0.14.0, vendored at `vendor/bargames-sdk-0.14.0.tgz` (with `@bargames/gamekit` 0.8.0) |
-| Manifest | [`bargames.json`](bargames.json): id `nofilter`, version `1.4.0`, port 3001 |
+| SDK | `@bargames/sdk` 0.14.0, vendored at `vendor/bargames-sdk-0.14.0.tgz` (with `@bargames/gamekit` 0.10.3) |
+| Manifest | [`bargames.json`](bargames.json): id `nofilter`, version `1.4.1`, port 3001 |
 | Box wiring | [`server/src/bargames.ts`](server/src/bargames.ts) (the only file that talks to the SDK on the server) |
 | Tests | `test/specs/33-bargames-standalone.mjs`, `test/specs/34-bargames-box.mjs` (the second runs a fake box core in-process) |
 
@@ -15,7 +15,7 @@ How No Filter integrates with a Bar Games venue box: what it emits, what it acce
 Run against the SDK's mock box (`npx bargames mock-box . --game http://127.0.0.1:3101`, game on port 3101 with `BG_GAME_ID=nofilter BG_CORE_URL=http://127.0.0.1:7199 BG_GAME_TOKEN=dev-token DATA_DIR=<tmp>`):
 
 ```
-nofilter@1.4.0 · level 3 · http://127.0.0.1:3101
+nofilter@1.4.1 · level 3 · http://127.0.0.1:3101
 ✓ health /health → 200
 ✓ /__bargames/venue.json returns the box's branding ("No Filter (mock)")
 ✓ /__bargames/theme.css served
@@ -199,6 +199,17 @@ Both come from the game kit and render nothing off a box.
 
 Tested on the mock box under `/nofilter` in Chromium. The mock box sends only an announcement's text and no `adminUrl`, so the browser test patched `show`, `position` and `adminUrl` into the venue response. Each of everywhere, phones and TVs showed on the right screens only; with a bottom strip the scoreboard and Submit bar sat directly above it on a phone and on the TV, and dropped back when it was dismissed; the box-admin link showed for staff, opened the patched address, and was absent without one.
 
+## On-screen keyboard (kit 0.10.3, game 1.4.1)
+
+A touchscreen plugged into the box (box 0.21.0) has no keyboard. The kit's `<OnScreenKeyboard />` is mounted once at the app root ([`App.tsx`](client/src/App.tsx)), which covers every page: this game is one client app. It shows only on such a screen; phones, tablets and PCs keep their own keyboard and see no change.
+
+- **Cold loads.** The join screen's name field focuses itself as the page loads, before the keyboard is listening, and a tap on a field that already has focus is not a new focus. `App.tsx` blurs and refocuses the active field once the keyboard is ready, or the keys would never appear on the first screen people type on.
+- **Bottom bars.** The scoreboard and the Submit bar add `--bargames-keyboard` to their `bottom`, so they sit above the open keyboard. The name-a-preset pop-up ends above it too.
+- **Fields.** Password fields have `autoCapitalize="none"` (the keyboard starts an empty field in capitals otherwise). The fields that lacked a `maxLength` have one: passwords, the TV PIN, the pack filters, the preset-name pop-up. Number settings are `type="number"` and get the number pad. The join name and room code were already in forms, so Enter submits them; the other fields either send on Enter themselves or have a button.
+- **Not a kiosk.** Nothing here is one screen used by many people in turn: a seat belongs to one player for the game, and no name is remembered between visits. `useSharedScreen()` is not used.
+
+Tested on the mock box under `/nofilter` with `?bg_keyboard=1`, in Chromium at 1920×1080 and 3840×2160: typing a room code (capitals), typing a name on a cold load and creating a room with Enter, a second screen joining with Enter, the pack filter, Done, the admin password starting in lower case; and at 1920×1080 a round in play with the number pad open, the scoreboard directly above the keys and the Submit bar above that. On a phone-sized touch screen without the flag there was no keyboard element and no added padding.
+
 ## Table (TV) view: `/room/{code}?role=table&display=1`
 
 `display=1` is a new flag, so the existing `?role=table` link still asks for a name exactly as before.
@@ -308,7 +319,7 @@ Off a box: `enabled: false` and no network call (spec 33).
 
 ## The image
 
-- **Name:** `ghcr.io/thezigpc/nofilter:1.4.0`, from the workflow `.github/workflows/publish-image.yml` (unchanged from the SDK snippet). A new repo's first publish needs a manual run of the workflow.
+- **Name:** `ghcr.io/thezigpc/nofilter:1.4.1`, from the workflow `.github/workflows/publish-image.yml` (unchanged from the SDK snippet). A new repo's first publish needs a manual run of the workflow.
 - **Not published yet:** this repository has **no GitHub remote**. Publishing needs the user to:
   1. create the repo;
   2. push `main` (the workflow runs when `bargames.json` changes);

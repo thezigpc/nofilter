@@ -56,6 +56,8 @@ function SetupWizard({ onDone }: { onDone: () => void }) {
           onChange={(e) => setPassword(e.target.value)}
           placeholder="New admin password (8+ characters)"
           autoComplete="new-password"
+          autoCapitalize="none"
+          maxLength={200}
         />
         <input
           type="password"
@@ -63,6 +65,8 @@ function SetupWizard({ onDone }: { onDone: () => void }) {
           onChange={(e) => setConfirm(e.target.value)}
           placeholder="Confirm password"
           autoComplete="new-password"
+          autoCapitalize="none"
+          maxLength={200}
         />
         <button type="submit" className="primary" disabled={busy || !password || !confirm}>
           {busy ? "Setting up…" : "Set admin password"}
@@ -106,6 +110,8 @@ function LoginForm({ onDone, venue = false }: { onDone: () => void; venue?: bool
           onChange={(e) => setPassword(e.target.value)}
           placeholder={venue ? "Venue admin password" : "Admin password"}
           autoComplete="current-password"
+          autoCapitalize="none"
+          maxLength={200}
           style={{ flex: 1 }}
         />
         <button type="submit" className="primary" disabled={!password || busy}>

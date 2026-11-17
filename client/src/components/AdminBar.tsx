@@ -114,6 +114,8 @@ export default function AdminBar({ onChange }: { onChange: (isAdmin: boolean) =>
           onChange={(e) => setPassword(e.target.value)}
           placeholder="Admin password"
           autoComplete="current-password"
+          autoCapitalize="none"
+          maxLength={200}
           style={{ flex: 1 }}
         />
         <button type="submit" className="primary" disabled={!password || busy}>

@@ -54,6 +54,9 @@ export default function GameNamePanel() {
           }}
           maxLength={60}
           placeholder="Game name…"
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !busy && draft.trim() && draft.trim() !== current) save();
+          }}
           style={{ flex: 1 }}
         />
         <button type="button" className="primary" onClick={save} disabled={busy || !draft.trim() || draft.trim() === current}>

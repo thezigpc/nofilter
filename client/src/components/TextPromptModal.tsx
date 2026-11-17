@@ -45,6 +45,7 @@ export default function TextPromptModal({ title, label, confirmLabel = "Save", o
             type="text"
             value={value}
             onChange={(e) => setValue(e.target.value)}
+            maxLength={80}
             onKeyDown={(e) => {
               if (e.key === "Enter") submit();
             }}

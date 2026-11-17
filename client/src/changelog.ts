@@ -33,6 +33,15 @@ export const CHANGE_KIND_LABELS: Record<ChangeKind, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-11-17",
+    items: [
+      {
+        kind: "new",
+        text: "On a venue's touchscreen with no keyboard, an on-screen keyboard now comes up when you tap a text box, so you can type your name or a room code. Phones, tablets and computers are unchanged.",
+      },
+    ],
+  },
+  {
     date: "2026-11-14",
     items: [
       {

@@ -416,6 +416,7 @@ export default function CoreSetPanel({
                   <input
                     type="search"
                     placeholder="Filter by name or category…"
+                  maxLength={60}
                     value={packFilter}
                     onChange={(e) => setPackFilter(e.target.value)}
                   />

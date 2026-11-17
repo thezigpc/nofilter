@@ -819,6 +819,7 @@ export default function Lobby({ state }: { state: RoomStateForClient }) {
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
               placeholder="Filter packs…"
+              maxLength={60}
             />
             <button type="button" onClick={selectAll}>
               Select all

@@ -62,7 +62,7 @@ export default function CastTvsControl({ canCast }: { canCast: boolean }) {
           {targets.pinRequired && (
             <label className="role-name-field">
               <span>TV PIN</span>
-              <input value={pin} onChange={(e) => setPin(e.target.value)} inputMode="numeric" autoComplete="off" />
+              <input value={pin} onChange={(e) => setPin(e.target.value)} inputMode="numeric" autoComplete="off" maxLength={12} />
             </label>
           )}
           {targets.displays.length === 0 && <p className="muted">No TVs are set up at this venue yet.</p>}

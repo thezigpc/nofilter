@@ -739,6 +739,7 @@ export default function CustomCardsPage() {
                     value={builderFilter}
                     onChange={(e) => setBuilderFilter(e.target.value)}
                     placeholder="Filter packs…"
+                    maxLength={60}
                   />
                   <button type="button" onClick={selectAllBuilderPacks}>
                     Select all
