@@ -39,6 +39,10 @@ export const CHANGELOG: ChangelogEntry[] = [
         kind: "new",
         text: "On a venue's touchscreen with no keyboard, an on-screen keyboard now comes up when you tap a text box, so you can type your name or a room code. Phones, tablets and computers are unchanged.",
       },
+      {
+        kind: "improved",
+        text: "Number settings (Win at, Hand size) are easier to edit on a touchscreen: delete works one digit at a time and anything that isn't a number is ignored.",
+      },
     ],
   },
   {

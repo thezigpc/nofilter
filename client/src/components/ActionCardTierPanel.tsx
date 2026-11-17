@@ -1,3 +1,4 @@
+import BufferedNumberInput from "./BufferedNumberInput.js";
 import { useState } from "react";
 import type { ActionCardTier, RoomStateForClient } from "@tabletop-judge/shared";
 import { fillRoleNames } from "@tabletop-judge/shared";
@@ -104,15 +105,15 @@ export default function ActionCardTierPanel({
           {(["rare", "normal", "common"] as const).map((key) => (
             <label className="toggle-row" key={key}>
               {ACTION_CARD_TIER_LABELS[key]}
-              <input
-                type="number"
+              <BufferedNumberInput
+                decimal
+                step={0.1}
                 min={MIN_ACTION_CARD_TIER_WEIGHT}
                 max={MAX_ACTION_CARD_TIER_WEIGHT}
-                step={0.1}
                 disabled={disabled}
                 value={state.actionCardTierWeights?.[key] ?? 1}
-                onChange={(e) => setWeight(key, Number(e.target.value))}
-                style={{ width: "5rem" }}
+                onCommit={(n) => setWeight(key, n)}
+                width="5rem"
               />
               <span className="muted">×</span>
             </label>
