@@ -1,13 +1,13 @@
 import type { Server } from "socket.io";
 import type { ClientToServerEvents, Role, ServerToClientEvents } from "@tabletop-judge/shared";
-import { normalizeRoomCode, ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, THEMES_REQUIRING_SPOTLIGHT } from "@tabletop-judge/shared";
+import { getBuiltInGameSetup, normalizeRoomCode, ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, THEMES_REQUIRING_SPOTLIGHT } from "@tabletop-judge/shared";
 import { RoomRegistry, type CloseCause, type RoomOverview, type SessionKind } from "@bargames/gamekit/server";
 import { nanoid } from "nanoid";
 import type { LoadedCardData } from "../cards/loader.js";
 import type { DefaultTheme } from "../tableStyle/store.js";
 import { getDefaultRoleNames } from "../roleNames/store.js";
 import { ROOM_INACTIVITY_TTL_MS, ROOM_SWEEP_INTERVAL_MS } from "../config.js";
-import { Room, type RoomGameEvent } from "./Room.js";
+import { Room, VENUE_ACTOR_ID, type RoomGameEvent } from "./Room.js";
 import { RoomError } from "./errors.js";
 import { log } from "../util/logger.js";
 
@@ -71,6 +71,14 @@ export class RoomManager {
     });
   }
 
+  /** Bar Games: whether the venue has set its screens to family content.
+   * Read live, so a venue changing its mind applies to open rooms' lock
+   * (not to what a room already has switched on). False off a box. */
+  private familyVenue: () => boolean = () => false;
+  setFamilyVenue(fn: () => boolean): void {
+    this.familyVenue = fn;
+  }
+
   /** Bar Games: where in-game moments (round_started, winner, ...) go. */
   onGameEvent(fn: RoomGameEventListener | null): void {
     this.gameEventListener = fn;
@@ -122,12 +130,16 @@ export class RoomManager {
    * With firstJoinerHosts ("Show on this TV") the first player to join is
    * the host instead, as in a room made on a phone.
    */
-  createVenueRoom(title?: string, firstJoinerHosts = false): { room: Room; venueKey: string } {
+  createVenueRoom(title?: string, firstJoinerHosts = false, preset?: string): { room: Room; venueKey: string } {
     const kind: SessionKind = "venue";
     const room = this.registry.create(kind, (r) => {
       r.title = title?.trim().slice(0, 60) || undefined;
       r.makeVenueRoom(firstJoinerHosts);
     });
+    // A preset staff picked on the box: one of the built-in quick setups.
+    // An id this version doesn't know is ignored (the usual setup).
+    const setup = preset ? getBuiltInGameSetup(preset) : undefined;
+    if (setup) room.applyGameSetup(VENUE_ACTOR_ID, setup);
     return { room, venueKey: room.seats.hostToken };
   }
 
@@ -136,6 +148,10 @@ export class RoomManager {
    * with. */
   private applyDefaults(room: Room): void {
     room.roleNames = { ...getDefaultRoleNames() };
+    // A family venue (Bar Games): new rooms start with vulgar cards left
+    // out, and only staff can change that (Room.updateDeckOptions).
+    room.familyVenue = () => this.familyVenue();
+    if (this.familyVenue()) room.deckOptions = { ...room.deckOptions, excludeVulgar: true, vulgarOnly: false };
     room.tableStyle = {
       ...room.tableStyle,
       theme: this.defaultTheme.theme,

@@ -630,6 +630,39 @@ export class Room implements KitRoom {
     return this.gamePhase;
   }
 
+  /** Extras for the box's Rooms page (SDK 0.21.0): the phase in words for
+   * staff, the number of rounds when the game is played to a round count,
+   * and what "next" does right now. next_round only does something once a
+   * game is over (rounds move on when the Judge picks), so the label is
+   * only sent then. */
+  overviewExtra(): Record<string, unknown> {
+    const judging = this.isVotingRound() ? "Voting" : "Judging";
+    const labels: Record<string, string> = {
+      lobby: "In the lobby",
+      personalCards: "Writing their own cards",
+      dealing: "Dealing",
+      submission: "Playing cards",
+      reveal: judging,
+      judging,
+      roundEnd: "Round over",
+      gameEnd: "Game over",
+    };
+    return {
+      phaseLabel: labels[this.gamePhase] ?? this.gamePhase,
+      ...(this.winCondition.mode === "rounds" ? { rounds: this.winCondition.target } : {}),
+      ...(this.gamePhase === "gameEnd" ? { next: { label: "Play again" } } : {}),
+    };
+  }
+
+  /** Set by RoomManager on a Bar Games box: true while the venue has set
+   * "Content on screens" to family. Always false off a box. */
+  familyVenue: () => boolean = () => false;
+
+  /** Venue staff: the box's own commands and the staff screen. */
+  private isVenueStaff(playerId: string): boolean {
+    return playerId === VENUE_ACTOR_ID || !!this.players.get(playerId)?.isVenueController;
+  }
+
   /** The round in play (or the last one decided, at GameEnd). */
   round(): number | undefined {
     return this.lastStartedRound || undefined;
@@ -932,6 +965,21 @@ export class Room implements KitRoom {
     // Mutually exclusive - whichever one this call is turning on wins.
     if (options.excludeVulgar) next.vulgarOnly = false;
     if (options.vulgarOnly) next.excludeVulgar = false;
+    // A family venue: only its staff decide how crude the cards are. For
+    // everyone else the two vulgar options stay exactly as they are; asking
+    // to change one is refused, and a change to anything else (or a whole
+    // setup being applied) simply leaves them alone.
+    if (this.familyVenue() && !this.isVenueStaff(playerId)) {
+      const asked =
+        (options.excludeVulgar !== undefined && options.excludeVulgar !== this.deckOptions.excludeVulgar) ||
+        (options.vulgarOnly !== undefined && options.vulgarOnly !== this.deckOptions.vulgarOnly);
+      const onlyThat = Object.keys(options).every((k) => k === "excludeVulgar" || k === "vulgarOnly");
+      if (asked && onlyThat) {
+        throw new RoomError("FAMILY_VENUE", "This venue keeps its games family-friendly. Ask staff to change that.");
+      }
+      next.excludeVulgar = this.deckOptions.excludeVulgar;
+      next.vulgarOnly = this.deckOptions.vulgarOnly;
+    }
     this.deckOptions = next;
     this.broadcast();
   }
@@ -2585,6 +2633,7 @@ export class Room implements KitRoom {
       blackCard: this.currentBlackCard,
       pendingJudgingMessage: this.pendingJudgingMessage,
       votingThisRound: this.isVotingRound(),
+      ...(this.familyVenue() && !this.isVenueStaff(viewer.id) ? { contentLock: "family" as const } : {}),
       hostClaimableAt: this.hostClaimableSince(),
       actionCardTiers: resolveTiers(this.actionCardTiers),
       actionCardTierWeights: this.actionCardTierWeights,

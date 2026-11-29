@@ -1,10 +1,10 @@
 {
   "id": "nofilter",
   "name": "No Filter",
-  "version": "1.4.2",
-  "image": "ghcr.io/thezigpc/nofilter:1.4.2",
+  "version": "1.5.0",
+  "image": "ghcr.io/thezigpc/nofilter:1.5.0",
   "port": 3001,
-  "sdk": { "version": "0.16.0", "level": 3 },
+  "sdk": { "version": "0.23.0", "level": 3 },
   "routes": {
     "player": "/",
     "table": "/room/{code}?role=table&display=1",
@@ -15,6 +15,12 @@
   "health": "/health",
   "events": ["room_created", "room_closed", "players_changed", "round_started", "round_ended", "winner", "game_over"],
   "commands": ["create_room", "start", "next_round", "end", "host_link", "cohost_link", "remove_cohost"],
+  "presets": [
+    { "id": "classic", "label": "Classic" },
+    { "id": "quick", "label": "Quick" },
+    { "id": "chaos", "label": "Chaos" },
+    { "id": "everyone-writes", "label": "Everyone writes" }
+  ],
   "brandable": ["displayName", "tagline", "accent"],
   "sessionKinds": ["venue", "patron"],
   "resources": { "memory": "256m", "cpus": 1 },

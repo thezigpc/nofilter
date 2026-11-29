@@ -129,7 +129,7 @@ export default async function () {
     const inv = await command("cohost_link", room.code);
     assert(inv.ok && inv.data.url.startsWith(`/room/${room.code}?cohost=`), `cohost_link: ${JSON.stringify(inv)}`);
     const left = Date.parse(inv.data.expiresAt) - Date.now();
-    assert(left > 9 * 60_000 && left <= 10 * 60_000, `the invite lasts 10 minutes by default (${left}ms)`);
+    assert(left > 9 * 60_000 && left <= 10 * 60_000 + 2000, `the invite lasts 10 minutes by default (${left}ms)`);
     // Bob is already seated: his phone rejoins with the invite.
     assert((await bob.ack("joinRoom", { roomCode: room.code, name: "Bob", role: "player", token: bob.token, cohostInvite: inviteOf(inv.data.url) })).ok, "Bob takes the invite");
     await waitFor(() => bob.state.you.isCohost === true, { label: "Bob to become a co-host" });

@@ -33,6 +33,19 @@ export const CHANGE_KIND_LABELS: Record<ChangeKind, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-11-29",
+    items: [
+      {
+        kind: "new",
+        text: "At a venue that keeps its screens family-friendly, new games start with vulgar cards left out, and only the venue's staff can change that.",
+      },
+      {
+        kind: "new",
+        text: "At a venue, staff can start a game on a TV with a quick setup already chosen: Classic, Quick, Chaos or Everyone writes.",
+      },
+    ],
+  },
+  {
     date: "2026-11-17",
     items: [
       {

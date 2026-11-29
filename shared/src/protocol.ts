@@ -626,6 +626,12 @@ export interface RoomStateForClient {
   /** Only present during gameEnd. */
   finalResult?: GameResult;
 
+  /** "family" when this venue (a Bar Games box) keeps its screens
+   * family-friendly and the viewer isn't venue staff: Exclude vulgar cards
+   * can't be turned off and Vulgar only can't be turned on. Absent
+   * everywhere else. */
+  contentLock?: "family";
+
   you: {
     id: string;
     role: Role;

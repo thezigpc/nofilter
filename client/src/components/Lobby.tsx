@@ -82,6 +82,8 @@ export default function Lobby({ state }: { state: RoomStateForClient }) {
   // isHost is true for a co-host as well (they run the game); fullHost is
   // the host alone, for the controls a co-host doesn't get.
   const fullHost = isHost && !state.you.isCohost;
+  // A family venue (Bar Games): the vulgar options are staff's to change.
+  const familyLock = state.contentLock === "family";
   // Game-options settings are shared authority with the Table (see
   // Room.requireLobbyAuthority) so an operator at the shared screen can
   // drive setup without a phone. Start Game / Kick / Make host stay
@@ -891,17 +893,20 @@ export default function Lobby({ state }: { state: RoomStateForClient }) {
         <label className="toggle-row">
           <input
             type="checkbox"
-            disabled={!hasLobbyAuthority || state.deckOptions.vulgarOnly}
+            disabled={!hasLobbyAuthority || state.deckOptions.vulgarOnly || familyLock}
             checked={state.deckOptions.excludeVulgar}
             onChange={(e) => socket.emit("updateDeckOptions", { deckOptions: { excludeVulgar: e.target.checked } })}
           />
           Exclude vulgar cards
           <span className="muted"> (filters crude/explicit language — keyword-based, not perfect)</span>
         </label>
+        {familyLock && (
+          <p className="muted">This venue keeps its games family-friendly, so only staff can change the two vulgar options.</p>
+        )}
         <label className="toggle-row">
           <input
             type="checkbox"
-            disabled={!hasLobbyAuthority || state.deckOptions.excludeVulgar}
+            disabled={!hasLobbyAuthority || state.deckOptions.excludeVulgar || familyLock}
             checked={state.deckOptions.vulgarOnly}
             onChange={(e) => socket.emit("updateDeckOptions", { deckOptions: { vulgarOnly: e.target.checked } })}
           />

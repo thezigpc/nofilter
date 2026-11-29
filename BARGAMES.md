@@ -5,8 +5,8 @@ How No Filter integrates with a Bar Games venue box: what it emits, what it acce
 | | |
 |---|---|
 | Level | **3** (branded, events, commands and status, plus casting from the host screen) |
-| SDK | `@bargames/sdk` 0.16.0, vendored at `vendor/bargames-sdk-0.16.0.tgz` (with `@bargames/gamekit` 0.10.6) |
-| Manifest | [`bargames.json`](bargames.json): id `nofilter`, version `1.4.2`, port 3001 |
+| SDK | `@bargames/sdk` 0.23.0, vendored at `vendor/bargames-sdk-0.23.0.tgz` (with `@bargames/gamekit` 0.10.6) |
+| Manifest | [`bargames.json`](bargames.json): id `nofilter`, version `1.5.0`, port 3001 |
 | Box wiring | [`server/src/bargames.ts`](server/src/bargames.ts) (the only file that talks to the SDK on the server) |
 | Tests | `test/specs/33-bargames-standalone.mjs`, `test/specs/34-bargames-box.mjs` (the second runs a fake box core in-process) |
 
@@ -15,7 +15,7 @@ How No Filter integrates with a Bar Games venue box: what it emits, what it acce
 Run against the SDK's mock box (`npx bargames mock-box . --game http://127.0.0.1:3101`, game on port 3101 with `BG_GAME_ID=nofilter BG_CORE_URL=http://127.0.0.1:7199 BG_GAME_TOKEN=dev-token DATA_DIR=<tmp>`):
 
 ```
-nofilter@1.4.2 · level 3 · http://127.0.0.1:3101
+nofilter@1.5.0 · level 3 · http://127.0.0.1:3101
 ✓ health /health → 200
 ✓ /__bargames/venue.json returns the box's branding ("No Filter (mock)")
 ✓ /__bargames/theme.css served
@@ -199,6 +199,21 @@ Both come from the game kit and render nothing off a box.
 
 Tested on the mock box under `/nofilter` in Chromium. The mock box sends only an announcement's text and no `adminUrl`, so the browser test patched `show`, `position` and `adminUrl` into the venue response. Each of everywhere, phones and TVs showed on the right screens only; with a bottom strip the scoreboard and Submit bar sat directly above it on a phone and on the TV, and dropped back when it was dismissed; the box-admin link showed for staff, opened the patched address, and was absent without one.
 
+## Family venues, box presets and room details (SDK 0.21.0 to 0.23.0, game 1.5.0)
+
+- **A family venue.** The box admin's "Content on screens" arrives as `venue.contentLevel`. [`bargames.ts`](server/src/bargames.ts) reads it at start-up and every 30 seconds. While it is `"family"`:
+  - a new room starts with **Exclude vulgar cards** on;
+  - only venue staff (the box's commands, or the staff screen from the host link) can change Exclude vulgar cards or Vulgar white cards only. For a host, a co-host or a Shared Screen a request to change either is refused (`FAMILY_VENUE`), and a change to anything else, or a whole quick setup, leaves the two as they are (`Room.updateDeckOptions`). The Lobby greys both out with a line saying why (`contentLock` in the room state);
+  - the lock follows the venue's setting live; what a room already has switched on is not rewritten.
+
+  `"adult"`, or no setting, changes nothing, and off a box there is no setting. Exclude vulgar is a keyword filter (see the vulgar-filter spec), not a guarantee, and it covers the cards players write themselves in the same way.
+- **Presets.** `bargames.json` lists the four built-in quick setups (Classic, Quick, Chaos, Everyone writes) as `presets`. `create_room` with `args.preset` applies that setup to the new room; an id this version doesn't know makes a room with the usual setup.
+  - SDK 0.23.0's `onCreateRoom`, which the kit uses, passes on `kind`, `title` and `firstJoinerHosts` only, so the preset never reached the game through it. `bargames.ts` answers `create_room` itself (registered after `wireBarGames`) until the SDK passes it through.
+- **Room details for the Rooms page** (`Room.overviewExtra`): `phaseLabel` ("In the lobby", "Playing cards", "Judging" or "Voting", "Game over"…), `rounds` when the game is played to a round count, and `next: { label: "Play again" }` at the end of a game, the only time `next_round` does anything. `round` was already sent.
+- **Not adopted:** members (0.22.0), the review list, manifest `actions`, the three extra theme variables. 0.23.0 is for check-in apps.
+
+Tested by spec 38 against a fake box core, with the venue set to family and with no setting. `npx bargames check` on the mock box (whose venue is family) passes, including its checks of the new room details. In Chromium on the mock box the Lobby showed Exclude vulgar ticked and greyed out and Vulgar only greyed out for the host.
+
 ## On-screen keyboard (kit 0.10.3 to 0.10.6, game 1.4.1 and 1.4.2)
 
 A touchscreen plugged into the box (box 0.21.0) has no keyboard. The kit's `<OnScreenKeyboard />` is mounted once at the app root ([`App.tsx`](client/src/App.tsx)), which covers every page: this game is one client app. It shows only on such a screen; phones, tablets and PCs keep their own keyboard and see no change.
@@ -323,7 +338,7 @@ Off a box: `enabled: false` and no network call (spec 33).
 
 ## The image
 
-- **Name:** `ghcr.io/thezigpc/nofilter:1.4.2`, from the workflow `.github/workflows/publish-image.yml` (unchanged from the SDK snippet). A new repo's first publish needs a manual run of the workflow.
+- **Name:** `ghcr.io/thezigpc/nofilter:1.5.0`, from the workflow `.github/workflows/publish-image.yml` (unchanged from the SDK snippet). A new repo's first publish needs a manual run of the workflow.
 - **Not published yet:** this repository has **no GitHub remote**. Publishing needs the user to:
   1. create the repo;
   2. push `main` (the workflow runs when `bargames.json` changes);
