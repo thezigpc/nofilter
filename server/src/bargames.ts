@@ -71,6 +71,8 @@ export function registerBarGames(rooms: RoomManager): void {
   rooms.setFamilyVenue(familyVenue);
 
   // preset (SDK 0.21.0): one of bargames.json "presets", picked on the box.
+  // It arrives through bg.onCreateRoom (the kit's createVenueRoom) since
+  // SDK 0.23.1; 0.23.0 dropped it there.
   const createVenueRoom = ({ title, firstJoinerHosts, preset }: { title?: string; firstJoinerHosts?: boolean; preset?: string }) => {
     const { room, venueKey } = rooms.createVenueRoom(title, firstJoinerHosts === true, preset);
     log.info("bargames", "venue room created", { code: room.code, firstJoinerHosts: firstJoinerHosts === true, ...(preset ? { preset } : {}) });
@@ -109,25 +111,6 @@ export function registerBarGames(rooms: RoomManager): void {
       },
     },
     endReason: "The venue closed this room.",
-  });
-
-  // SDK 0.23.0's onCreateRoom (which the kit uses) passes on kind, title and
-  // firstJoinerHosts only, so a preset never arrives through it. Answer
-  // create_room here instead, the same way, with the preset. Registered
-  // after wireBarGames, so this one is the handler. Drop it once the SDK
-  // passes args.preset through.
-  bg.onCommand("create_room", async ({ args }) => {
-    const a = (args ?? {}) as Record<string, unknown>;
-    try {
-      const { room, hostUrl } = createVenueRoom({
-        title: typeof a.title === "string" ? a.title : undefined,
-        firstJoinerHosts: a.firstJoinerHosts === true,
-        preset: typeof a.preset === "string" ? a.preset : undefined,
-      });
-      return { ok: true, data: { roomCode: room.code, hostUrl } };
-    } catch (err) {
-      return { ok: false, message: err instanceof Error ? err.message : String(err) };
-    }
   });
 }
 

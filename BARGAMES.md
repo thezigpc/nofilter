@@ -5,8 +5,8 @@ How No Filter integrates with a Bar Games venue box: what it emits, what it acce
 | | |
 |---|---|
 | Level | **3** (branded, events, commands and status, plus casting from the host screen) |
-| SDK | `@bargames/sdk` 0.23.0, vendored at `vendor/bargames-sdk-0.23.0.tgz` (with `@bargames/gamekit` 0.10.6) |
-| Manifest | [`bargames.json`](bargames.json): id `nofilter`, version `1.5.0`, port 3001 |
+| SDK | `@bargames/sdk` 0.23.1, vendored at `vendor/bargames-sdk-0.23.1.tgz` (with `@bargames/gamekit` 0.10.6) |
+| Manifest | [`bargames.json`](bargames.json): id `nofilter`, version `1.5.1`, port 3001 |
 | Box wiring | [`server/src/bargames.ts`](server/src/bargames.ts) (the only file that talks to the SDK on the server) |
 | Tests | `test/specs/33-bargames-standalone.mjs`, `test/specs/34-bargames-box.mjs` (the second runs a fake box core in-process) |
 
@@ -15,7 +15,7 @@ How No Filter integrates with a Bar Games venue box: what it emits, what it acce
 Run against the SDK's mock box (`npx bargames mock-box . --game http://127.0.0.1:3101`, game on port 3101 with `BG_GAME_ID=nofilter BG_CORE_URL=http://127.0.0.1:7199 BG_GAME_TOKEN=dev-token DATA_DIR=<tmp>`):
 
 ```
-nofilter@1.5.0 · level 3 · http://127.0.0.1:3101
+nofilter@1.5.1 · level 3 · http://127.0.0.1:3101
 ✓ health /health → 200
 ✓ /__bargames/venue.json returns the box's branding ("No Filter (mock)")
 ✓ /__bargames/theme.css served
@@ -208,7 +208,7 @@ Tested on the mock box under `/nofilter` in Chromium. The mock box sends only an
 
   `"adult"`, or no setting, changes nothing, and off a box there is no setting. Exclude vulgar is a keyword filter (see the vulgar-filter spec), not a guarantee, and it covers the cards players write themselves in the same way.
 - **Presets.** `bargames.json` lists the four built-in quick setups (Classic, Quick, Chaos, Everyone writes) as `presets`. `create_room` with `args.preset` applies that setup to the new room; an id this version doesn't know makes a room with the usual setup.
-  - SDK 0.23.0's `onCreateRoom`, which the kit uses, passes on `kind`, `title` and `firstJoinerHosts` only, so the preset never reached the game through it. `bargames.ts` answers `create_room` itself (registered after `wireBarGames`) until the SDK passes it through.
+  - SDK 0.23.0's `onCreateRoom`, which the kit uses, dropped the preset, so game 1.5.0 answered `create_room` itself. SDK 0.23.1 passes it through and 1.5.1 removed that: the preset arrives through the kit's `createVenueRoom` (spec 38 checks it end to end).
 - **Room details for the Rooms page** (`Room.overviewExtra`): `phaseLabel` ("In the lobby", "Playing cards", "Judging" or "Voting", "Game over"…), `rounds` when the game is played to a round count, and `next: { label: "Play again" }` at the end of a game, the only time `next_round` does anything. `round` was already sent.
 - **Not adopted:** members (0.22.0), the review list, manifest `actions`, the three extra theme variables. 0.23.0 is for check-in apps.
 
@@ -338,7 +338,7 @@ Off a box: `enabled: false` and no network call (spec 33).
 
 ## The image
 
-- **Name:** `ghcr.io/thezigpc/nofilter:1.5.0`, from the workflow `.github/workflows/publish-image.yml` (unchanged from the SDK snippet). A new repo's first publish needs a manual run of the workflow.
+- **Name:** `ghcr.io/thezigpc/nofilter:1.5.1`, from the workflow `.github/workflows/publish-image.yml` (unchanged from the SDK snippet). A new repo's first publish needs a manual run of the workflow.
 - **Not published yet:** this repository has **no GitHub remote**. Publishing needs the user to:
   1. create the repo;
   2. push `main` (the workflow runs when `bargames.json` changes);
