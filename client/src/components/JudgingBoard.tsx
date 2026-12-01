@@ -5,6 +5,7 @@ import type { JudgingCardSlot, RoomStateForClient } from "@tabletop-judge/shared
 import { socket } from "../socket.js";
 import { blackCardLengthScale, formatBlackCardText } from "../blackCardText.js";
 import { tapHaptic } from "../haptics.js";
+import { isBigScreen } from "../bigScreen.js";
 import { useFillGrid } from "../useFillGrid.js";
 import { BackArrowIcon, BoltCardIcon, CheckIcon, ShuffleIcon, SkipForwardIcon, TrophyIcon, VoteIcon } from "./Icons.js";
 
@@ -82,7 +83,7 @@ export default function JudgingBoard({
   // The size adjustment is Shared-Screen-only — the spotlight already reads
   // fine at its default size on a phone screen, and blowing it up there
   // (or shrinking it) fights the phone's own natural proportions.
-  const spotlightScale = state.you.role === "table" ? state.spotlightScale : 1;
+  const spotlightScale = isBigScreen(state) ? state.spotlightScale : 1;
 
   // Read-only viewers (a player's "Table" tab) can't drive the shared
   // spotlight, but they still need a way to back out of it locally without
@@ -152,7 +153,7 @@ export default function JudgingBoard({
   // that case avoids a real overflow bug rather than patching the height
   // math for a secondary option. Called unconditionally (Rules of Hooks);
   // only its return value is consumed conditionally below.
-  const useFillSizing = state.you.role === "table" && spotlightEnabled && !isParlourFan;
+  const useFillSizing = isBigScreen(state) && spotlightEnabled && !isParlourFan;
   const { containerRef, wrapperClassName, gridStyle, cardHeightPx, fontSizePx } = useFillGrid(
     board.length,
     pickCount,

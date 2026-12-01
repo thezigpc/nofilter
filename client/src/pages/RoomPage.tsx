@@ -29,6 +29,7 @@ import InGamePlayerPanel from "../components/InGamePlayerPanel.js";
 import HostClaimNotice from "../components/HostClaimNotice.js";
 import { useTurnNotification, useTurnNotificationsEnabled } from "../useTurnNotification.js";
 import { getSubmissionProgress } from "../submissionProgress.js";
+import { isBigScreen } from "../bigScreen.js";
 import {
   BellIcon,
   BellSlashIcon,
@@ -56,8 +57,11 @@ export default function RoomPage() {
   // Screen with no input at all - nobody can type or tap on a TV. A new
   // flag, so the plain ?role=table link still asks for a name as before.
   // `key` (venue rooms only) turns the screen into the staff controller.
-  const displayMode = roleParam === "table" && search.get("display") === "1" && !isCreating;
   const venueKey = search.get("key") ?? undefined;
+  // The staff screen's link (role=table&key=...) joins the same way, with
+  // no prompt, but is not a TV: see isBigScreen. Links from before 1.5.2
+  // carried display=1 as well.
+  const displayMode = roleParam === "table" && (search.get("display") === "1" || !!venueKey) && !isCreating;
   // A single-use co-host invite (?cohost=...). Sent with every join, new or
   // resumed, so someone already in the room can take it up too; a spent or
   // expired one just leaves them a player.
@@ -286,8 +290,11 @@ export default function RoomPage() {
   }
 
   const isTable = state?.you.role === "table";
+  // A Table laid out for a big screen. Not the venue's staff screen, which
+  // is a Table on a handheld (bigScreen.ts).
+  const bigScreen = !!state && isBigScreen(state);
   // Keeps the venue's announcement strip off a Shared Screen (App.tsx).
-  useIsSharedScreen(isTable || roleParam === "table");
+  useIsSharedScreen(state ? bigScreen : roleParam === "table" && !venueKey);
   const pageRef = useRef<HTMLDivElement>(null);
   const [autoFitZoom, setAutoFitZoom] = useState<number | null>(null);
   const [tableMaxWidth, setTableMaxWidth] = useState<number | null>(null);
@@ -319,7 +326,7 @@ export default function RoomPage() {
   // null/non-table cases are handled inside the effect instead of by
   // skipping the hook call.
   useLayoutEffect(() => {
-    if (!isTable || !pageRef.current || !state) return;
+    if (!bigScreen || !pageRef.current || !state) return;
     const el = pageRef.current;
     const manualScale = state.tableScale;
     const phase = state.phase;
@@ -463,7 +470,7 @@ export default function RoomPage() {
       window.clearTimeout(settleTimer);
       window.removeEventListener("resize", fit);
     };
-  }, [isTable, state, displayMode]);
+  }, [bigScreen, state, displayMode]);
 
   if (!state && displayMode) {
     const theming = themeAttrs(preJoinTheme.theme, preJoinTheme.accentIndex);
@@ -568,12 +575,12 @@ export default function RoomPage() {
   // Glow/scene backgrounds were designed for the Shared Screen's own empty
   // space - a phone's hand view is far more content-dense, so they only
   // apply there when the room has explicitly opted in.
-  const bgActive = isTable || state.tableStyle.mobileBackgroundEnabled;
+  const bgActive = bigScreen || state.tableStyle.mobileBackgroundEnabled;
 
   return (
     <div
       ref={pageRef}
-      className={`page${isTable ? " role-table" : ""}${displayMode && !state.you.isHost ? " display-mode" : ""}`}
+      className={`page${bigScreen ? " role-table" : ""}${displayMode && !state.you.isHost ? " display-mode" : ""}`}
       data-table-theme={state.tableStyle.theme}
       data-background-style={state.tableStyle.backgroundStyle}
       data-bg-active={bgActive ? "true" : "false"}
@@ -582,11 +589,11 @@ export default function RoomPage() {
           "--black-card-scale": state.blackCardScale,
           // Shared-Screen-only, like tableScale itself - a phone's own
           // footer Scoreboard should never inherit the Table's chosen size.
-          "--scoreboard-scale": isTable ? state.scoreboardScale : 1,
+          "--scoreboard-scale": bigScreen ? state.scoreboardScale : 1,
           "--facedown-opacity": state.tableStyle.facedownOpacity / 100,
           ...(tableAccent ? { "--accent": tableAccent } : {}),
-          ...(isTable ? { zoom: autoFitZoom ?? state.tableScale } : {}),
-          ...(isTable && tableMaxWidth ? { "--table-max-width": `${tableMaxWidth}px` } : {}),
+          ...(bigScreen ? { zoom: autoFitZoom ?? state.tableScale } : {}),
+          ...(bigScreen && tableMaxWidth ? { "--table-max-width": `${tableMaxWidth}px` } : {}),
         } as React.CSSProperties
       }
     >
@@ -661,7 +668,7 @@ export default function RoomPage() {
           )}
           {canControlTableScale && (
             <span className="table-scale-controls">
-              {!isTable && <span className="table-scale-label">Shared Screen size</span>}
+              {!bigScreen && <span className="table-scale-label">Shared Screen size</span>}
               <button type="button" onClick={() => adjustTableScale(-0.1)} aria-label="Decrease Shared Screen size">
                 −
               </button>
@@ -811,7 +818,7 @@ function WaitingPanel({ state, message }: { state: RoomStateForClient; message: 
   // phone (which doesn't - the large size was overflowing the card on a
   // narrow screen). A role class lets the CSS size each appropriately
   // instead of one font-size trying to serve both.
-  const isTable = state.you.role === "table";
+  const isTable = isBigScreen(state);
 
   return (
     <div className={isTable ? "waiting-hero" : "waiting-hero waiting-hero-phone"}>

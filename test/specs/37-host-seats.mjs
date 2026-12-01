@@ -106,7 +106,7 @@ export default async function () {
     }
     assertEqual(alice.state.you.isHost, true, "Alice hosts her own room");
     const link1 = await command("host_link", room.code);
-    assert(link1.ok && /\?role=table&display=1&key=/.test(link1.data.url), `host_link: ${JSON.stringify(link1)}`);
+    assert(link1.ok && /\?role=table&key=/.test(link1.data.url) && !/display=1/.test(link1.data.url), `host_link: ${JSON.stringify(link1)}`);
     await waitFor(() => alice.state.you.isCohost === true, { label: "Alice to become a co-host" });
     assertEqual(alice.me.isHost, false, "Alice no longer holds the host seat");
     assertEqual(alice.me.isCohost, true, "and is shown as a co-host");
@@ -121,6 +121,10 @@ export default async function () {
     const boss = await join(room.code, "Venue staff", "table", { venueKey: keyOf(link2.data.url) });
     assertEqual(boss.state.you.isHost, true, "the new host link opens the host seat");
     assert(!boss.state.you.isCohost, "as the host");
+    // The client lays the staff screen out for a handheld, not a TV, on this.
+    assertEqual(boss.state.you.isVenueController, true, "the staff screen is told it is one");
+    assert(!stale.state.you.isVenueController, "a plain Table is not");
+    assert(!alice.state.you.isVenueController, "nor is a player");
     // Nobody is promoted to host by joining a staff-hosted room.
     const dan = await join(room.code, "Dan", "player");
     assertEqual(dan.state.you.isHost, false, "a later joiner is a player");

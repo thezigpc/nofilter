@@ -641,6 +641,10 @@ export interface RoomStateForClient {
     /** True for a co-host. The few host-only controls (close the room, hand
      * host over, co-hosts, removing the host or a co-host) are hidden. */
     isCohost?: boolean;
+    /** A venue's staff screen: a Table (no seat, no hand) with host
+     * authority, opened from the box's host link on the device staff are
+     * holding. It gets the handheld layout, not the Shared Screen's. */
+    isVenueController?: boolean;
     /** May put this room on the venue's TVs (Bar Games boxes only; the
      * client still hides the control off a box). */
     canCast: boolean;

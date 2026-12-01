@@ -5,8 +5,8 @@ How No Filter integrates with a Bar Games venue box: what it emits, what it acce
 | | |
 |---|---|
 | Level | **3** (branded, events, commands and status, plus casting from the host screen) |
-| SDK | `@bargames/sdk` 0.23.1, vendored at `vendor/bargames-sdk-0.23.1.tgz` (with `@bargames/gamekit` 0.10.6) |
-| Manifest | [`bargames.json`](bargames.json): id `nofilter`, version `1.5.1`, port 3001 |
+| SDK | `@bargames/sdk` 0.25.0, vendored at `vendor/bargames-sdk-0.25.0.tgz` (with `@bargames/gamekit` 0.10.6) |
+| Manifest | [`bargames.json`](bargames.json): id `nofilter`, version `1.5.2`, port 3001 |
 | Box wiring | [`server/src/bargames.ts`](server/src/bargames.ts) (the only file that talks to the SDK on the server) |
 | Tests | `test/specs/33-bargames-standalone.mjs`, `test/specs/34-bargames-box.mjs` (the second runs a fake box core in-process) |
 
@@ -15,7 +15,7 @@ How No Filter integrates with a Bar Games venue box: what it emits, what it acce
 Run against the SDK's mock box (`npx bargames mock-box . --game http://127.0.0.1:3101`, game on port 3101 with `BG_GAME_ID=nofilter BG_CORE_URL=http://127.0.0.1:7199 BG_GAME_TOKEN=dev-token DATA_DIR=<tmp>`):
 
 ```
-nofilter@1.5.1 · level 3 · http://127.0.0.1:3101
+nofilter@1.5.2 · level 3 · http://127.0.0.1:3101
 ✓ health /health → 200
 ✓ /__bargames/venue.json returns the box's branding ("No Filter (mock)")
 ✓ /__bargames/theme.css served
@@ -83,7 +83,8 @@ No Filter's host is normally the first Player to join. In a venue room that woul
 - **Nobody becomes host by joining.** Host claim and host transfer are refused ("run by the venue").
 - **Host authority** comes from two places:
   - **The box's commands.** They act as a non-seat *venue actor* (`VENUE_ACTOR_ID`) that `requireHost` and `requireLobbyAuthority` accept. It is never in `players`: no hand, no Judge turn, no scoreboard line. No socket can claim its id, because socket player ids are assigned by the server.
-  - **`hostUrl`**, which is `/room/{code}?role=table&display=1&key=<host token>`. A Table that joins with the room's host token (`Room.seats.hostToken`) is a *venue controller*, the staff screen holding the host seat: the staff iPad gets the full Lobby (settings, Start) and the host header (Players, Close Room, TVs).
+  - **`hostUrl`**, which is `/room/{code}?role=table&key=<host token>`. A Table that joins with the room's host token (`Room.seats.hostToken`) is a *venue controller*, the staff screen holding the host seat: the staff iPad gets the full Lobby (settings, Start) and the host header (Players, Close Room, TVs).
+    - It is on the device staff are holding, so since 1.5.2 it is laid out like a phone or tablet page, not like the Shared Screen: no enlarged type, no "Shared Screen size" zoom, no shrink-to-fit (`you.isVenueController`, `client/src/bigScreen.ts`). Up to 1.5.1 the link carried `display=1` and the staff screen got the TV layout. An old link still works and gets the handheld layout too. The link from `host_link` is the same shape.
 - **Settings:** a plain Table (a cast TV, or a patron who opened `?role=table`) can't change a venue room's settings.
 - **Idle:** the room is not closed for inactivity while a Table is connected; `end` closes it.
 - **Players** join by code exactly as in any room.
@@ -338,7 +339,7 @@ Off a box: `enabled: false` and no network call (spec 33).
 
 ## The image
 
-- **Name:** `ghcr.io/thezigpc/nofilter:1.5.1`, from the workflow `.github/workflows/publish-image.yml` (unchanged from the SDK snippet). A new repo's first publish needs a manual run of the workflow.
+- **Name:** `ghcr.io/thezigpc/nofilter:1.5.2`, from the workflow `.github/workflows/publish-image.yml` (unchanged from the SDK snippet). A new repo's first publish needs a manual run of the workflow.
 - **Not published yet:** this repository has **no GitHub remote**. Publishing needs the user to:
   1. create the repo;
   2. push `main` (the workflow runs when `bargames.json` changes);

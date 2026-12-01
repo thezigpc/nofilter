@@ -59,6 +59,12 @@ export const familyVenue = (): boolean => onBox && contentLevel === "family";
 /** The URL a cast TV opens (bargames.json routes.table). */
 export const tablePath = (code: string) => `/room/${encodeURIComponent(code)}?role=table&display=1`;
 
+/** The staff screen: a Table that joins with the room's host key and gets
+ * host authority. No display=1, which is the cast TV's layout and chrome;
+ * this link is opened on the phone, tablet or PC staff are holding. */
+export const staffPath = (code: string, key: string) =>
+  `/room/${encodeURIComponent(code)}?role=table&key=${encodeURIComponent(key)}`;
+
 /** The phone join screen with a co-host invite attached. */
 export const cohostPath = (code: string, token: string) =>
   `/room/${encodeURIComponent(code)}?cohost=${encodeURIComponent(token)}`;
@@ -76,7 +82,7 @@ export function registerBarGames(rooms: RoomManager): void {
   const createVenueRoom = ({ title, firstJoinerHosts, preset }: { title?: string; firstJoinerHosts?: boolean; preset?: string }) => {
     const { room, venueKey } = rooms.createVenueRoom(title, firstJoinerHosts === true, preset);
     log.info("bargames", "venue room created", { code: room.code, firstJoinerHosts: firstJoinerHosts === true, ...(preset ? { preset } : {}) });
-    return { room, hostUrl: `${tablePath(room.code)}&key=${encodeURIComponent(venueKey)}` };
+    return { room, hostUrl: staffPath(room.code, venueKey) };
   };
   rooms.onGameEvent((type, room, data) => bg.emit({ type, roomCode: room.code, sessionKind: room.kind, data }));
 
@@ -92,7 +98,7 @@ export function registerBarGames(rooms: RoomManager): void {
     // room's HostSeats; the links are this game's own routes.
     seats: {
       of: (room) => room.seats,
-      hostPath: (room, token) => `${tablePath(room.code)}&key=${encodeURIComponent(token)}`,
+      hostPath: (room, token) => staffPath(room.code, token),
       cohostPath: (room, token) => cohostPath(room.code, token),
       onTakeover: (room, previous) => room.afterTakeover(previous),
       onCohostRemoved: (room, memberId) => room.afterCohostRemoved(memberId),

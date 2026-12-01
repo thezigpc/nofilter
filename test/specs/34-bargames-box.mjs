@@ -86,7 +86,9 @@ export default async function () {
     assert(created.ok, `create_room should succeed: ${JSON.stringify(created)}`);
     const code = created.data.roomCode;
     const hostUrl = created.data.hostUrl;
-    assert(/^\/room\/[A-Z0-9]+\?role=table&display=1&key=/.test(hostUrl), `hostUrl shape: ${hostUrl}`);
+    // The staff screen's link: a Table with the host key, and not the cast
+    // TV's display mode (display=1), which is laid out for a TV.
+    assert(/^\/room\/[A-Z0-9]+\?role=table&key=/.test(hostUrl), `hostUrl shape: ${hostUrl}`);
     const key = decodeURIComponent(hostUrl.split("key=")[1]);
     let rooms = await status();
     const v = rooms.find((r) => r.code === code);

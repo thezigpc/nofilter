@@ -2644,6 +2644,7 @@ export class Room implements KitRoom {
         isJudge: viewer.id === judgeId,
         isHost: hasHostAuthority(viewer),
         ...(viewer.isCohost ? { isCohost: true } : {}),
+        ...(viewer.isVenueController ? { isVenueController: true } : {}),
         canCast: this.mayCast(viewer),
       },
     };
